@@ -9,6 +9,11 @@
 //   "check":   ["가린 뒤 남아 있으면 안 되는 문자열", ...]
 // }
 
+/** 화면에 보이는 가림 표시. 원래 이름 길이와 상관없이 늘 이 모양이다. */
+export const MASK = '███';
+// █ 만 맞춘다. 원본에는 ■ □ 같은 다른 네모 문자가 본문(게이지 등)으로 쓰이므로 건드리지 않는다.
+const MASK_RUN = /█{2,}/g;
+
 /**
  * @returns {{ mask: (s: string) => string, leftovers: (s: string) => string[] } | null}
  */
@@ -40,7 +45,8 @@ export function createMasker(rulesText) {
     let t = s;
     for (const [from, to] of replace) t = t.split(from).join(to);
     for (const [re, to] of regex) t = t.replace(re, to);
-    return t;
+    // 가림 표시 칸 수가 글자 수(성 포함 3글자 / 이름만 2글자)를 드러내지 않게 모두 같은 길이로 맞춘다.
+    return t.replace(MASK_RUN, MASK);
   };
   // 남은 이름 검사: 한글 정규화(NFC)·대소문자·글자 사이 공백과 상관없이 찾는다.
   // regex 규칙(로마자 표기 등)에 맞는 말이 가린 뒤에도 남아 있으면 그 규칙의 바꿀 말을 대신 알린다(이름은 알리지 않음).

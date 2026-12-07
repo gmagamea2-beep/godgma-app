@@ -8,7 +8,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHash, webcrypto } from 'node:crypto';
+import { createHash, createHmac, webcrypto } from 'node:crypto';
 import { createMasker } from '../src/share.js';
 
 const crypto = globalThis.crypto ?? webcrypto;
@@ -66,7 +66,11 @@ if (!code) {
   // 실명본은 누구나 내려받을 수 있다. 코드가 짧으면 컴퓨터로 하나씩 넣어 보는 방법에 뚫릴 수 있다. (코드는 로그에 찍지 않는다)
   if ([...code].length < 12) console.warn('경고: 실명 보기 코드가 12자보다 짧다. 숫자·글자를 섞은 12자 이상으로 바꾸는 것을 권한다.');
   const fullFiles = { 'index.json': indexText, 'CHANGELOG.md': changelog, 'share_rules.json': rulesText, ...original };
-  const plain = new TextEncoder().encode(JSON.stringify({ files: fullFiles }));
+  // 암호문 길이로 내용 길이(이름 길이 등)를 짐작하지 못하게 64KB 단위로 빈칸을 채운다. 앱은 files 만 읽는다.
+  const body = JSON.stringify({ files: fullFiles });
+  const PAD = 64 * 1024;
+  const bodyBytes = Buffer.byteLength(body, 'utf8') + 9; // 끝 } 를 떼고 ,"pad":""} 를 붙인 몫
+  const plain = new TextEncoder().encode(body.slice(0, -1) + ',"pad":"' + ' '.repeat(PAD - (bodyBytes % PAD)) + '"}');
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']);
@@ -85,8 +89,9 @@ if (!code) {
     salt: b64(salt),
     iv: b64(iv),
     data: b64(data),
-    // 내용이 같으면 id 도 같다 → 앱이 다시 받지 않는다
-    id: shortHash('full' + JSON.stringify(fullFiles)),
+    // 내용이 같으면 id 도 같다 → 앱이 다시 받지 않는다.
+    // 실명이 든 내용을 그냥 해시하면, 공개본에 이름 후보를 넣어 해시를 맞춰 보는 방법이 생긴다 → 코드를 열쇠로 한 HMAC.
+    id: createHmac('sha256', code).update('full' + body).digest('hex').slice(0, 16),
   };
   await writeFile(join(root, 'public/full.enc.json'), JSON.stringify(bundle));
   console.log(`full.enc.json: 파일 ${Object.keys(fullFiles).length}개 (암호화)`);
