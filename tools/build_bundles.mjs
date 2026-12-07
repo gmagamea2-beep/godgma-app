@@ -63,6 +63,8 @@ const code = (process.env.SHARE_CODE || '').trim().normalize('NFC');
 if (!code) {
   console.warn('SHARE_CODE 가 없어 full.enc.json 은 건너뛴다 (기존 파일 유지).');
 } else {
+  // 실명본은 누구나 내려받을 수 있다. 코드가 짧으면 컴퓨터로 하나씩 넣어 보는 방법에 뚫릴 수 있다. (코드는 로그에 찍지 않는다)
+  if ([...code].length < 12) console.warn('경고: 실명 보기 코드가 12자보다 짧다. 숫자·글자를 섞은 12자 이상으로 바꾸는 것을 권한다.');
   const fullFiles = { 'index.json': indexText, 'CHANGELOG.md': changelog, 'share_rules.json': rulesText, ...original };
   const plain = new TextEncoder().encode(JSON.stringify({ files: fullFiles }));
   const salt = crypto.getRandomValues(new Uint8Array(16));

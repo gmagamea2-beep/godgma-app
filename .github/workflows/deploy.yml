@@ -31,7 +31,7 @@ jobs:
       - run: npm ci
       # 사이트 배포본(share.json / full.enc.json)을 비공개 데이터 저장소의 최신 내용으로 다시 만든다.
       # 필요한 Secrets: DATA_TOKEN(godgma-data 읽기 전용 토큰), SHARE_CODE(실명 보기 코드)
-      # DATA_TOKEN 이 없으면 저장소에 들어 있는 배포본을 그대로 쓴다.
+      # 배포본은 이 공개 저장소에 커밋하지 않는다. DATA_TOKEN 이 없으면 배포를 멈춘다.
       - name: Fetch data repo
         if: ${{ env.HAS_DATA_TOKEN == 'true' }}
         uses: actions/checkout@v4
@@ -42,20 +42,22 @@ jobs:
           path: _data
           persist-credentials: false
       - name: Build site bundles
-        if: ${{ hashFiles('_data/index.json') != '' }}
         env:
           SHARE_CODE: ${{ secrets.SHARE_CODE }}
         run: |
+          if [ ! -f _data/share_rules.json ]; then echo "데이터 저장소를 받지 못해(DATA_TOKEN) 배포를 멈춘다"; exit 1; fi
+          if [ -z "$SHARE_CODE" ]; then echo "SHARE_CODE 가 없어 실명본을 만들 수 없어 배포를 멈춘다"; exit 1; fi
           node tools/build_bundles.mjs _data
-          rm -rf _data
       # 계정 기능(Firebase). 저장소 Variables 의 FIREBASE_CONFIG(JSON)가 없으면 계정 기능 없이 빌드된다.
       - run: npm run build
         env:
           VITE_FIREBASE_CONFIG: ${{ vars.FIREBASE_CONFIG }}
-      # 실명이 빌드 결과물에 섞이면 배포를 멈춘다 (가릴 이름은 비공개 데이터 저장소에만 있어야 한다)
-      - name: Check no data in dist
+      # 가릴 이름이 빌드 결과물에 하나라도 섞이면 배포를 멈춘다.
+      # 이름 목록은 비공개 데이터 저장소의 share_rules.json 에서 읽는다 (이 공개 파일에 이름·로마자를 쓰지 않는다).
+      - name: Check no names in dist
         run: |
-          if grep -rIlE --exclude=full.enc.json '__local-data' dist; then echo "dist 에 들어가면 안 되는 문자열이 있다"; exit 1; fi
+          node tools/check_dist.mjs _data dist
+          rm -rf _data
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

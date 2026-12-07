@@ -42,9 +42,18 @@ export function createMasker(rulesText) {
     for (const [re, to] of regex) t = t.replace(re, to);
     return t;
   };
+  // 남은 이름 검사: 한글 정규화(NFC)·대소문자·글자 사이 공백과 상관없이 찾는다.
+  // regex 규칙(로마자 표기 등)에 맞는 말이 가린 뒤에도 남아 있으면 그 규칙의 바꿀 말을 대신 알린다(이름은 알리지 않음).
+  const squash = (x) => x.normalize('NFC').toLowerCase().replace(/[\s​-‍⁠﻿]+/g, '');
   const leftovers = (s) => {
-    const lower = s.toLowerCase();
-    return check.filter((c) => lower.includes(c.toLowerCase()));
+    const flat = squash(s);
+    const left = check.filter((c) => flat.includes(squash(c)));
+    for (const [re, to] of regex) {
+      re.lastIndex = 0;
+      if (re.test(s)) left.push(`(규칙 ${to || '빈칸'})`);
+      re.lastIndex = 0;
+    }
+    return left;
   };
   return { mask, leftovers };
 }
